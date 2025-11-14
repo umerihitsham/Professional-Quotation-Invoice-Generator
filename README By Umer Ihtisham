@@ -1,0 +1,65 @@
+
+
+Author : Muhammad Umer Ihtisham
+PASSWORD :   Azhar@1234
+
+
+
+
+
+
+# 💰 Professional Quotation / Invoice Generator
+
+A versatile, single-page web application designed for **Xcellence Solutions** to quickly generate professional, branded Quotations and Invoices. The app features item-level tracking, automatic subtotal and grand total calculations with discount support, and high-quality PDF generation.
+
+## ✨ Features
+
+* **Dual Mode:** Switch instantly between **Quotation** and **Invoice** generation modes, updating headers and labels accordingly.
+* **Secure Access:** Simple password-based authentication to restrict access (`Azhar@1234`).
+* **Dynamic Item List:** Easily add, remove, and update item rows with real-time total calculation.
+* **Discount Handling:** Supports a percentage-based discount calculation applied to the subtotal.
+* **Branding:** Allows upload of a custom logo image.
+* **PDF Export:** Uses `html2canvas` and `jspdf` to generate a multi-page, print-ready PDF document, ensuring tables are not split across pages improperly.
+* **Company Data:** Pre-filled company details for **Xcellence Solutions** (Head Office, Email).
+
+## 🚀 How to Use (Local Setup)
+
+Since this is a single, self-contained HTML file, setup is minimal.
+
+1.  **Clone the Repository:**
+    ```bash
+    git clone [https://github.com/YOUR_USERNAME/professional-quotation-invoice-generator.git](https://github.com/YOUR_USERNAME/professional-quotation-invoice-generator.git)
+    cd professional-quotation-invoice-generator
+    ```
+2.  **Open the File:** Simply open the `index.html` file in your web browser (e.g., Chrome, Firefox).
+
+    ```bash
+    # Open the file in your default browser (example command)
+    open index.html 
+    ```
+3.  **Login:** Enter the required password to access the generator.
+    > **Hint:** The password is `Azhar@1234`
+4.  **Select Document Type:** Choose between **Create Quotation** or **Create Invoice**.
+5.  **Generate PDF:** Fill in the details and click the **"Download [Document Type] (PDF)"** button.
+
+## ⚙️ Technical Details
+
+The application is built using modern web standards and includes several third-party libraries via CDN for robust functionality:
+
+| Library | Purpose |
+| :--- | :--- |
+| **Tailwind CSS** | Used for rapid, utility-first styling. |
+| **html2canvas** | Captures the HTML content as a canvas image for PDF conversion. |
+| **jsPDF** | Converts the canvas image into a downloadable, multi-page PDF document. |
+
+### PDF Generation Logic
+
+The script uses a sophisticated method to ensure a professional-looking PDF:
+
+* It first **replaces all input fields** with static text (`<span>` elements) to capture clean content.
+* It calculates the boundary of each item row and other major blocks.
+* When splitting the document into pages, it adjusts the page break point to align with the **top of an item row**, preventing single rows or crucial sections (like Totals or Terms) from being awkwardly split across two pages.
+
+## 🤝 Contribution
+
+If you find a bug or have suggestions for improvement, please open an issue or submit a pull request!
