@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title id="app-title">Professional Quotation Generator</title>
+
+    <!-- Tailwind CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Premium fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&family=Poppins:wght@300;400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
+
+    <!-- html2canvas + jspdf -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+    <style>
+        /* Base */
+        body {
+            font-family: "Poppins", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            background-color: #f7f9fb;
+        }
+        .quotation-container {
+            box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+        }
+        .header-row th {
+            padding: 0.75rem 1rem;
+            text-align: left;
+            font-weight: 600;
+            text-transform: uppercase;
+            font-size: 0.75rem;
+            color: #4b5563;
+        }
+        #logo-preview {
+            max-width: 120px;
+            max-height: 120px;
+            object-fit: contain;
+        }
+        .pdf-text-replacement {
+            border: none !important;
+            background: transparent !important;
+            padding: 2px 0 !important;
+            display: block;
+            min-height: 1.4em;
+            white-space: pre-wrap;
+        }
+        h1, h2, .heading-display { font-family: "Playfair Display", "Poppins", serif; }
+
+        /* Splash overlay */
+        #splash-screen {
+            position: fixed;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            background-color: rgba(247,249,251,0.98);
+            padding: 20px;
+        }
+
+        /* Prevent weird focus outlines in the canvas capture */
+        input, textarea { outline: none; }
+
+        /* Ensure no-pdf items are hidden when generating PDF */
+        .no-pdf { }
+
+        /* Small print */
+        .small { font-size: 0.85rem; color: #6b7280; }
+
+        /* Helper for accessibility focus */
+        :focus { outline: 2px solid rgba(239,68,68,0.35); outline-offset: 2px; }
+
+        /* Make sure table contents wrap gently */
+        table { border-collapse: collapse; width: 100%; }
+        td, th { vertical-align: middle; }
+    </style>
+</head>
+<body class="p-4 sm:p-8">
+    <!-- Splash: Login + Mode Selection -->
+    <div id="splash-screen" role="dialog" aria-modal="true">
+        <div id="login-form" class="bg-white p-8 rounded-xl shadow-2xl max-w-sm w-full text-center transition-all duration-300">
+            <h2 class="text-3xl font-extrabold text-red-600 mb-6 heading-display">Authentication Required</h2>
+            <input id="password-input" type="password" placeholder="Enter Password" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-red-500 focus:border-red-500 text-lg mb-4" autocomplete="current-password">
+            <button id="login-btn" class="w-full bg-red-600 hover:bg-red-700 text-white font-semibold py-3 px-6 rounded-lg transition duration-200 shadow-md">Login</button>
+            <p id="login-message" class="mt-4 text-red-500 font-medium hidden" role="alert"></p>
+            <p class="mt-4 text-xs text-gray-500">Hint: Enter password to continue</p>
+        </div>
+
+        <div id="mode-selection" class="hidden bg-white p-8 rounded-xl shadow-2xl max-w-lg w-full text-center transition-all duration-300" aria-hidden="true">
+            <h2 class="text-3xl font-extrabold text-gray-800 mb-8 heading-display">Select Document Type</h2>
+            <div class="flex flex-col sm:flex-row space-y-4 sm:space-y-0 sm:space-x-4">
+                <button id="select-quotation-btn" data-mode="QUOTATION" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 px-6 rounded-xl transition duration-300 transform hover:scale-[1.02] shadow-lg">Create Quotation</button>
+                <button id="select-invoice-btn" data-mode="INVOICE" class="flex-1 bg-green-600 hover:bg-green-700 text-white font-bold py-4 px-6 rounded-xl transition duration-300 transform hover:scale-[1.02] shadow-lg">Create Invoice</button>
+            </div>
+            <button id="mode-back-btn" class="mt-6 text-sm text-gray-600 hover:text-gray-900">Back to login</button>
+        </div>
+    </div>
+
+    <!-- Main App -->
+    <div id="main-app" class="max-w-4xl mx-auto space-y-6 hidden" aria-hidden="true">
+        <div id="status-message" class="max-w-4xl mx-auto mb-4 p-3 rounded-lg text-sm text-center font-medium hidden" role="status"></div>
+
+        <!-- panel -->
+        <div class="flex justify-between items-center p-4 bg-white rounded-xl shadow-md sticky top-4 z-10">
+            <div>
+                <label for="logo-upload" class="bg-gray-600 hover:bg-gray-700 text-white font-semibold py-2 px-4 rounded-lg transition duration-200 cursor-pointer inline-flex items-center text-sm">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M4 3a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V5a2 2 0 00-2-2H4zm12 12H4l4-8 3 6 2-4 3 6z" clip-rule="evenodd" /></svg>
+                    Upload Logo
+                </label>
+                <input type="file" id="logo-upload" accept="image/*" class="hidden">
+            </div>
+
+            <button id="generatePdfBtn" class="bg-red-600 hover:bg-red-700 text-white font-semibold py-3 px-6 rounded-lg transition duration-200 shadow-lg flex items-center">
+                <span id="generatePdfBtnContent" class="flex items-center">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.707-10.293a1 1 0 00-1.414 1.414l3 3a1 1 0 001.414 0l3-3a1 1 0 00-1.414-1.414L11 9.586V3a1 1 0 10-2 0v6.586L6.707 6.707z" clip-rule="evenodd" /></svg>
+                    <span id="generatePdfBtnLabel">Download Quotation (PDF)</span>
+                </span>
+            </button>
+        </div>
+
+        <!-- Document -->
+        <div id="quotation-document" class="quotation-container bg-white p-8 sm:p-12 rounded-xl">
+            <!-- Header portion -->
+            <div id="document-header" class="mb-10 border-b-2 border-gray-300 pb-6">
+                <div class="flex justify-between items-start">
+                    <div id="logo-section" class="flex items-center space-x-4">
+                        <div>
+                            <img id="logo-preview" src="" alt="Logo preview" class="hidden rounded-lg border-2 border-gray-200">
+                            <div id="logo-placeholder" class="w-28 h-28 bg-gray-200 rounded-lg flex items-center justify-center text-gray-500 font-bold text-lg border-2 border-gray-300">LOGO</div>
+                        </div>
+                        <div class="flex flex-col">
+                            <p id="company-name-display" class="text-2xl font-extrabold text-gray-900 tracking-wide heading-display">Xcellence Solutions</p>
+                            <p class="text-xs tracking-[0.25em] uppercase text-gray-500 mt-1"></p>
+                        </div>
+                    </div>
+
+                    <div class="text-right">
+                        <h1 id="document-type-heading" class="text-4xl font-extrabold text-red-600 mb-2 heading-display tracking-widest">QUOTATION</h1>
+                        <p class="text-sm text-gray-700 font-medium">Date: <span id="quote-date" class="font-semibold"></span></p>
+                        <p class="text-sm text-gray-700 font-medium">Time: <span id="quote-time" class="font-semibold"></span></p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Client & Company -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-10 mb-6 text-sm">
+                <div>
+                    <h2 id="client-heading" class="font-bold text-gray-800 mb-3 uppercase text-base border-b-2 border-red-600 pb-1 inline-block heading-display">Quoted To</h2>
+                    <div class="space-y-2 mt-3">
+                        <div><input type="text" id="client-company" placeholder="Client Company Name" class="w-full p-2 border border-gray-300 rounded-md"></div>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            <div><input type="text" id="client-attn" placeholder="Attn:" class="w-full p-2 border border-gray-300 rounded-md"></div>
+                            <div><input type="text" id="client-designation" placeholder="Desgn:" class="w-full p-2 border border-gray-300 rounded-md"></div>
+                            <div><input type="text" id="client-dept" placeholder="Dept:" class="w-full p-2 border border-gray-300 rounded-md"></div>
+                        </div>
+                        <div><input type="text" id="client-contact" placeholder="Client Contact Name" class="w-full p-2 border border-gray-300 rounded-md"></div>
+                        <div><input type="text" id="client-address" placeholder="Client Address" class="w-full p-2 border border-gray-300 rounded-md"></div>
+                    </div>
+                </div>
+
+                <div class="md:text-right">
+                    <h2 class="font-bold text-gray-800 mb-3 uppercase text-base border-b-2 border-red-600 pb-1 inline-block heading-display">From</h2>
+                    <div class="space-y-1 mt-3">
+                        <p class="font-semibold text-gray-800 text-base">Xcellence Solutions</p>
+                        <p class="text-gray-600"><span class="font-semibold">Head Office:</span> T/10 3rd Floor, Zain Mobile Mall, Main Tariq Road, Karachi</p>
+                        <p class="text-gray-600"><span class="font-semibold">Email:</span> info@xcellencesolutions.net</p>
+
+                        <div class="mt-3 space-y-2">
+                            <div class="flex md:justify-end items-center space-x-2">
+                                <span class="font-semibold text-gray-700">Representative:</span>
+                                <input type="text" id="rep-name" placeholder="Name" class="w-40 p-2 border border-gray-300 rounded-md">
+                            </div>
+                            <div class="flex md:justify-end items-center space-x-2">
+                                <span class="font-semibold text-gray-700">Contact:</span>
+                                <input type="text" id="rep-contact" placeholder="+92..." class="w-40 p-2 border border-gray-300 rounded-md">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Subject -->
+            <div class="mb-8">
+                <label for="quote-subject" class="block text-sm font-semibold text-gray-800 mb-1"><span id="subject-label">Subject:</span></label>
+                <input type="text" id="quote-subject" placeholder="Subject of the document" class="w-full p-3 border border-gray-300 rounded-md">
+            </div>
+
+            <!-- Items Table -->
+            <div class="mb-8 overflow-x-auto">
+                <table id="items-table" class="min-w-full bg-white border border-gray-300" role="table" aria-label="Items">
+                    <thead>
+                        <tr class="header-row bg-gray-200">
+                            <th class="border border-gray-300 w-12 text-center">S.No</th>
+                            <th class="border border-gray-300">Product Name</th>
+                            <th class="border border-gray-300">Unit Price</th>
+                            <th class="border border-gray-300">Quantity</th>
+                            <th class="border border-gray-300">Total</th>
+                            <th class="border border-gray-300 w-10 no-pdf" aria-hidden="true"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="items-body"></tbody>
+                </table>
+            </div>
+
+            <button id="addItemBtn" class="mb-8 text-red-600 hover:text-red-800 font-medium text-sm transition duration-150 no-pdf">+ Add New Item</button>
+
+            <!-- Totals -->
+            <div class="flex justify-end mb-8">
+                <div class="w-full md:w-1/2 lg:w-2/5 space-y-3 p-5 bg-gray-100 rounded-lg border-2 border-gray-300">
+                    <div class="flex justify-between items-center text-gray-700"><span class="font-semibold">Subtotal:</span><span id="subtotal" class="font-bold text-lg">PKR 0.00</span></div>
+
+                    <div class="flex justify-between items-center">
+                        <label for="discount-percent" class="font-semibold text-gray-700">Discount (%):</label>
+                        <div class="flex items-center space-x-2">
+                            <input type="number" id="discount-percent" value="0" min="0" max="100" class="w-20 p-2 border border-gray-300 rounded-md text-right">
+                            <span class="text-gray-700 font-medium">%</span>
+                        </div>
+                    </div>
+
+                    <div class="flex justify-between items-center text-gray-700"><span class="font-semibold">Discount Amount:</span><span id="discount-amount" class="font-bold text-red-600">-PKR 0.00</span></div>
+
+                    <div class="flex justify-between items-center pt-3 border-t-2 border-gray-400"><span class="text-xl font-bold text-gray-900">Grand Total:</span><span id="grand-total" class="text-2xl font-extrabold text-red-600">PKR 0.00</span></div>
+                </div>
+            </div>
+
+            <!-- Terms -->
+            <div class="mt-10 pt-6 border-t-2 border-gray-300">
+                <h2 class="font-bold text-lg text-gray-800 mb-3 uppercase heading-display tracking-wide">Terms &amp; Conditions</h2>
+                <div id="terms-block" class="bg-gray-50 border border-gray-200 rounded-lg p-4 text-sm text-gray-700 leading-relaxed space-y-2">
+                    <p><span class="font-semibold">DELIVERY:</span> Ex-Stock available price to sale (8 to 10 weeks if goods are out of stock).</p>
+                    <p><span class="font-semibold">PAYMENT:</span> 70% advance &amp; 30% after installation.</p>
+                    <p><span class="font-semibold">WARRANTY:</span> Equipment prices include one year warranty.</p>
+                    <p><span class="font-semibold" id="validity-term-label">VALIDITY:</span> Prices are valid for 5 working days.</p>
+                    <p class="mt-2">Warranty shall not apply to damage caused by outside natural occurrences, such as lightning, power surges, fire, floods, acts of nature, or the like. It also excludes defects resulting from unauthorized modification, misuse, damage, alteration of serial numbers, or other causes unrelated to defective materials or workmanship, as well as failures related to batteries of any type used in connection with the products.</p>
+                </div>
+            </div>
+
+            <!-- Signature -->
+            <div class="mt-12 flex justify-end text-sm">
+                <div class="w-64 border-t-2 border-gray-600 pt-2 text-center text-gray-700 font-medium">Authorized Signature</div>
+            </div>
+        </div>
+    </div>
+</body>
+<script>
+/* =========================================
+   FINAL SCRIPT (Part 3) - REVISED
+   - Login & mode selection
+   - Items CRUD and totals
+   - Advanced PDF generation
+   - Blank "actions" column removed from PDF
+   ========================================= */
+(() => {
+    // Config
+    const CORRECT_PASSWORD = 'Azhar@1234';
+    let currentDocumentMode = 'QUOTATION';
+
+    // DOM refs
+    const splashScreen = document.getElementById('splash-screen');
+    const loginForm = document.getElementById('login-form');
+    const modeSelection = document.getElementById('mode-selection');
+    const mainApp = document.getElementById('main-app');
+    const passwordInput = document.getElementById('password-input');
+    const loginBtn = document.getElementById('login-btn');
+    const loginMessage = document.getElementById('login-message');
+    const modeBackBtn = document.getElementById('mode-back-btn');
+    const itemsBody = document.getElementById('items-body');
+    const subtotalEl = document.getElementById('subtotal');
+    const discountPercentEl = document.getElementById('discount-percent');
+    const discountAmountEl = document.getElementById('discount-amount');
+    const grandTotalEl = document.getElementById('grand-total');
+    const addItemBtn = document.getElementById('addItemBtn');
+    const generatePdfBtn = document.getElementById('generatePdfBtn');
+    const generatePdfBtnLabel = document.getElementById('generatePdfBtnLabel');
+    const quoteDateEl = document.getElementById('quote-date');
+    const quoteTimeEl = document.getElementById('quote-time');
+    const statusMessageEl = document.getElementById('status-message');
+    const logoUpload = document.getElementById('logo-upload');
+    const logoPreview = document.getElementById('logo-preview');
+    const logoPlaceholder = document.getElementById('logo-placeholder');
+    const documentTypeHeading = document.getElementById('document-type-heading');
+    const clientHeading = document.getElementById('client-heading');
+    const subjectLabel = document.getElementById('subject-label');
+    const appTitle = document.getElementById('app-title');
+    const quotationDocument = document.getElementById('quotation-document');
+
+    // Utility
+    function showStatus(msg, isError = false, ms = 4000) {
+        statusMessageEl.textContent = msg;
+        statusMessageEl.classList.remove('hidden', 'bg-red-100', 'text-red-700', 'bg-green-100', 'text-green-700');
+        statusMessageEl.classList.toggle('bg-red-100', isError);
+        statusMessageEl.classList.toggle('text-red-700', isError);
+        statusMessageEl.classList.toggle('bg-green-100', !isError);
+        statusMessageEl.classList.toggle('text-green-700', !isError);
+        setTimeout(() => statusMessageEl.classList.add('hidden'), ms);
+    }
+
+    function roundToTwo(n) {
+        return Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+    }
+
+    function formatCurrency(number) {
+        const n = roundToTwo(Number(number || 0));
+        return 'PKR ' + new Intl.NumberFormat('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
+    }
+    
+    function escapeHtml(unsafe) {
+        return String(unsafe || '').replace(/[&<>"'`=\/]/g, s => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;', "'":'&#39;','/':'&#x2F;','=':'&#x3D;','`':'&#x60;' })[s]);
+    }
+
+    // Mode
+    function setDocumentMode(mode) {
+        currentDocumentMode = (mode || 'QUOTATION').toUpperCase();
+        documentTypeHeading.textContent = currentDocumentMode;
+        appTitle.textContent = `Professional ${currentDocumentMode} Generator`;
+        clientHeading.textContent = currentDocumentMode === 'QUOTATION' ? 'Quoted To' : 'Billed To';
+        subjectLabel.textContent = currentDocumentMode === 'QUOTATION' ? 'Subject:' : 'Reference / Order No:';
+        generatePdfBtnLabel.textContent = `Download ${currentDocumentMode} (PDF)`;
+    }
+
+    // Authentication
+    function handleLogin() {
+        loginMessage.classList.add('hidden');
+        if (passwordInput.value.trim() === CORRECT_PASSWORD) {
+            loginForm.classList.add('hidden');
+            modeSelection.classList.remove('hidden');
+            passwordInput.value = '';
+        } else {
+            loginMessage.textContent = 'Incorrect Password. Please try again.';
+            loginMessage.classList.remove('hidden');
+            passwordInput.focus();
+        }
+    }
+
+    // Items CRUD + Totals
+    function updateSerialNumbers() {
+        itemsBody.querySelectorAll('.item-row').forEach((r, i) => {
+            r.querySelector('.serial-number').textContent = String(i + 1);
+        });
+    }
+
+    function createCell(html) {
+        const td = document.createElement('td');
+        td.className = 'p-3 border border-gray-300';
+        td.innerHTML = html;
+        return td;
+    }
+    
+    function addItemRow(name = '', price = 0, quantity = 1) {
+        const tr = document.createElement('tr');
+        tr.className = 'item-row border-t border-gray-300';
+        tr.innerHTML = `
+            <td class="p-3 border border-gray-300 text-center font-medium serial-number"></td>
+            ${createCell(`<input type="text" class="product-name w-full p-2 border border-gray-200 rounded-md" value="${escapeHtml(name)}" placeholder="Product/Service Description">`).outerHTML}
+            ${createCell(`<input type="number" class="unit-price w-28 p-2 border border-gray-200 rounded-md text-right" value="${Number(price).toFixed(2)}" min="0" step="0.01">`).outerHTML}
+            ${createCell(`<input type="number" class="quantity w-20 p-2 border border-gray-200 rounded-md text-center" value="${parseInt(quantity) || 1}" min="1" step="1">`).outerHTML}
+            <td class="total-cell p-3 font-bold text-gray-900 text-right border border-gray-300">${formatCurrency(price * quantity)}</td>
+            <td class="p-3 text-center border border-gray-300 no-pdf">
+                <button class="delete-row text-red-500 hover:text-red-700 p-1 rounded-full hover:bg-red-50" title="Remove item" aria-label="Remove item">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm4 0a1 1 0 10-2 0v6a1 1 0 102 0V8z" clip-rule="evenodd"/></svg>
+                </button>
+            </td>
+        `;
+        itemsBody.appendChild(tr);
+        
+        tr.querySelectorAll('.unit-price, .quantity').forEach(el => el.addEventListener('input', calculateTotals));
+        tr.querySelector('.delete-row').addEventListener('click', () => { tr.remove(); calculateTotals(); });
+        
+        updateSerialNumbers();
+        calculateTotals();
+    }
+
+    function calculateTotals() {
+        let running = 0;
+        itemsBody.querySelectorAll('.item-row').forEach(row => {
+            const p = parseFloat(row.querySelector('.unit-price').value) || 0;
+            const q = parseInt(row.querySelector('.quantity').value) || 0;
+            const line = roundToTwo(p * q);
+            row.querySelector('.total-cell').textContent = formatCurrency(line);
+            running += line;
+        });
+        
+        subtotalEl.textContent = formatCurrency(running);
+        const discountPercent = Math.min(Math.max(parseFloat(discountPercentEl.value) || 0, 0), 100);
+        const discountAmt = roundToTwo(running * (discountPercent / 100));
+        discountAmountEl.textContent = "-" + formatCurrency(discountAmt);
+        grandTotalEl.textContent = formatCurrency(roundToTwo(running - discountAmt));
+        updateSerialNumbers();
+    }
+
+    // Logo upload
+    logoUpload.addEventListener('change', e => {
+        if (!e.target.files || !e.target.files[0]) return;
+        const reader = new FileReader();
+        reader.onload = evt => {
+            logoPreview.src = evt.target.result;
+            logoPreview.classList.remove('hidden');
+            logoPlaceholder.classList.add('hidden');
+        };
+        reader.readAsDataURL(e.target.files[0]);
+    });
+
+    // Update date/time
+    function updateDateTimeNow() {
+        const now = new Date();
+        quoteDateEl.textContent = now.toLocaleDateString('en-PK');
+        quoteTimeEl.textContent = now.toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }).toUpperCase();
+    }
+    
+    // PDF Generation
+    async function generatePDF() {
+        if (typeof html2canvas === 'undefined' || typeof window.jspdf === 'undefined') {
+            return showStatus('PDF generation libraries not found. Please refresh.', true);
+        }
+        
+        generatePdfBtn.disabled = true;
+        generatePdfBtnLabel.textContent = 'Generating...';
+        
+        updateDateTimeNow();
+
+        // 1. PREPARE DOCUMENT: Hide UI elements using display:none to remove from layout
+        const noPdfEls = document.querySelectorAll('.no-pdf');
+        noPdfEls.forEach(el => el.style.display = 'none'); // <-- CRITICAL CHANGE HERE
+
+        const replacements = [];
+        quotationDocument.querySelectorAll('input:not([type="file"]), textarea').forEach(inp => {
+            const span = document.createElement('span');
+            span.className = 'pdf-text-replacement';
+            span.textContent = inp.value || inp.placeholder || '';
+            inp.style.display = 'none';
+            inp.parentNode.insertBefore(span, inp);
+            replacements.push({ inp, span });
+        });
+
+        try {
+            // 2. CAPTURE THE ENTIRE DOCUMENT AS A SINGLE HIGH-QUALITY CANVAS
+            const fullCanvas = await html2canvas(quotationDocument, {
+                scale: 2.5,
+                useCORS: true,
+                backgroundColor: '#ffffff',
+                logging: false,
+                windowWidth: document.documentElement.scrollWidth,
+                windowHeight: document.documentElement.scrollHeight
+            });
+
+            // 3. SET UP PDF DIMENSIONS AND MARGINS
+            const { jsPDF } = window.jspdf;
+            const pdf = new jsPDF('p', 'mm', 'a4');
+            const pdfWidth = pdf.internal.pageSize.getWidth();
+            const pdfHeight = pdf.internal.pageSize.getHeight();
+            const margin = 12, footerHeight = 10;
+            const contentWidthMM = pdfWidth - (margin * 2);
+            const contentHeightMM = pdfHeight - (margin * 2) - footerHeight;
+            const pxPerMm = fullCanvas.width / contentWidthMM;
+            const pageContentHeightPx = contentHeightMM * pxPerMm;
+
+            // 4. CALCULATE ROW BOUNDARIES TO PREVENT SPLITTING
+            const docRect = quotationDocument.getBoundingClientRect();
+            const canvasScale = fullCanvas.width / docRect.width;
+            const rowBoundsPx = Array.from(document.querySelectorAll('#items-table tbody tr')).map(row => {
+                const rowRect = row.getBoundingClientRect();
+                return {
+                    top: (rowRect.top - docRect.top) * canvasScale,
+                    bottom: (rowRect.bottom - docRect.top) * canvasScale
+                };
+            });
+
+            // 5. CALCULATE PAGE SLICES
+            const slices = [];
+            let currentY = 0;
+            while (currentY < fullCanvas.height) {
+                const sliceStart = currentY;
+                let sliceEnd = sliceStart + pageContentHeightPx;
+                if (sliceEnd > fullCanvas.height) sliceEnd = fullCanvas.height;
+                else {
+                    const intersectingRow = rowBoundsPx.find(b => b.top < sliceEnd && b.bottom > sliceEnd);
+                    if (intersectingRow) sliceEnd = intersectingRow.top;
+                }
+                slices.push({ start: sliceStart, end: sliceEnd });
+                currentY = sliceEnd;
+                if (sliceStart >= sliceEnd) break;
+            }
+            
+            // 6. ASSEMBLE PDF
+            slices.forEach((slice, i) => {
+                const sliceHeightPx = slice.end - slice.start;
+                if (sliceHeightPx <= 0) return;
+                
+                const pageCanvas = document.createElement('canvas');
+                pageCanvas.width = fullCanvas.width;
+                pageCanvas.height = sliceHeightPx;
+                pageCanvas.getContext('2d').drawImage(fullCanvas, 0, slice.start, fullCanvas.width, sliceHeightPx, 0, 0, fullCanvas.width, sliceHeightPx);
+                
+                if (i > 0) pdf.addPage();
+                pdf.addImage(pageCanvas.toDataURL('image/png', 1.0), 'PNG', margin, margin, contentWidthMM, sliceHeightPx / pxPerMm, undefined, 'FAST');
+                pdf.setFontSize(9).setTextColor(128).text(`Page ${i + 1} of ${slices.length}`, pdfWidth / 2, pdfHeight - (footerHeight / 2), { align: 'center' });
+            });
+
+            // 7. SAVE PDF
+            pdf.save(`${currentDocumentMode.toLowerCase()}-${new Date().toISOString().slice(0, 10)}.pdf`);
+            showStatus(`${currentDocumentMode} PDF downloaded successfully.`);
+
+        } catch (err) {
+            console.error('PDF generation error:', err);
+            showStatus('PDF generation failed. Check console for details.', true);
+        } finally {
+            // 8. CLEAN UP AND RESTORE UI
+            replacements.forEach(r => {
+                r.span.remove();
+                r.inp.style.display = '';
+            });
+            noPdfEls.forEach(el => el.style.display = ''); // <-- RESTORE ORIGINAL DISPLAY
+            generatePdfBtn.disabled = false;
+            setDocumentMode(currentDocumentMode);
+        }
+    }
+
+    // Event wiring
+    function initApp() {
+        addItemRow('Project Consultation', 50000, 1);
+        addItemRow('Software License (Annual)', 120000, 1);
+        calculateTotals();
+        updateDateTimeNow();
+        setDocumentMode('QUOTATION');
+
+        addItemBtn.addEventListener('click', () => addItemRow('', 0, 1));
+        discountPercentEl.addEventListener('input', calculateTotals);
+        generatePdfBtn.addEventListener('click', generatePDF);
+        loginBtn.addEventListener('click', handleLogin);
+        passwordInput.addEventListener('keypress', e => { if (e.key === 'Enter') handleLogin(); });
+
+        const selectMode = (mode) => {
+            setDocumentMode(mode);
+            splashScreen.style.display = 'none';
+            mainApp.classList.remove('hidden');
+        };
+
+        document.getElementById('select-quotation-btn').addEventListener('click', e => selectMode(e.currentTarget.dataset.mode));
+        document.getElementById('select-invoice-btn').addEventListener('click', e => selectMode(e.currentTarget.dataset.mode));
+        
+        modeBackBtn.addEventListener('click', () => {
+            modeSelection.classList.add('hidden');
+            loginForm.classList.remove('hidden');
+            passwordInput.focus();
+        });
+    }
+
+    window.addEventListener('load', initApp);
+})();
+</script>
